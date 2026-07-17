@@ -55,6 +55,13 @@ class LiteLLMRuntime:
                         "model": f"openai/{route.upstream_model}",
                         "api_base": self.config.upstream.base_url,
                         "api_key": self.config.upstream.api_key,
+                        # PackyCode's /v1/responses rejects the OpenAI-standard
+                        # `user` param that Claude Code sends via metadata.user_id
+                        # (returns "Unsupported parameter: user"). drop_params only
+                        # strips params LiteLLM thinks OpenAI dislikes, and `user`
+                        # is standard, so it must be dropped explicitly here.
+                        "drop_params": True,
+                        "additional_drop_params": ["user"],
                     },
                 }
             )
