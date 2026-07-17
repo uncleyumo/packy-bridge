@@ -1,0 +1,13 @@
+config.yaml
+.litellm.generated.yaml
+.litellm.generated.yaml.bak
+*.bak
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+logs/
+*.egg-info/
+build/
+dist/

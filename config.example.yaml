@@ -1,0 +1,37 @@
+server:
+  host: 127.0.0.1
+  port: 8787
+  max_body_bytes: 52428800
+  request_timeout_seconds: 900
+
+admin:
+  username: admin
+  password: change-me-now
+  session_secret: change-this-to-a-long-random-value
+
+gateway:
+  # Keys accepted from Claude Code and other Anthropic-compatible clients.
+  api_keys:
+    - replace-with-a-long-client-key
+
+upstream:
+  name: packycode
+  # Usually the provider's /v1 root. Do not put a real key in this template.
+  base_url: https://api.example.com/v1
+  api_key: replace-with-packycode-key
+  default_model: gpt-5.6
+
+models:
+  - alias: gpt-5.6
+    upstream_model: gpt-5.6
+    enabled: true
+
+litellm:
+  host: 127.0.0.1
+  port: 18787
+  # Keep this internal key different from every external key.
+  master_key: replace-with-an-internal-random-key
+  startup_timeout_seconds: 90
+
+logging:
+  level: INFO

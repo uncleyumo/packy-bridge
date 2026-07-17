@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Packy Bridge 登录</title><link rel="stylesheet" href="/static/app.css"></head>
+<body class="center"><main class="card login"><h1>Packy Bridge</h1><p class="muted">管理控制台</p>{% if error %}<div class="error">{{ error }}</div>{% endif %}<form method="post" action="/admin/login" onsubmit="var b=this.querySelector('button');b.disabled=true;b.innerHTML='<span class=&quot;spinner&quot;></span>登录中…'"><label>用户名<input name="username" required autofocus></label><label>密码<input type="password" name="password" required></label><button>登录</button></form></main></body></html>

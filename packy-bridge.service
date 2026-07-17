@@ -1,0 +1,22 @@
+# systemd example
+[Unit]
+Description=Packy Bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=packy-bridge
+Group=packy-bridge
+WorkingDirectory=/opt/packy-bridge
+ExecStart=/opt/packy-bridge/.venv/bin/packy-bridge --config /opt/packy-bridge/config.yaml
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/packy-bridge
+
+[Install]
+WantedBy=multi-user.target
