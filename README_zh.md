@@ -39,7 +39,7 @@ uv run packy-bridge --config config.yaml
 ```bash
 $env:ANTHROPIC_BASE_URL = "http://127.0.0.1:8787"
 $env:ANTHROPIC_API_KEY = "config.yaml 中 gateway.api_keys 的值"
-$env:ANTHROPIC_MODEL = "gpt-5.6"
+$env:ANTHROPIC_MODEL = "gpt-5.6-sol"
 ```
 
 Linux/macOS：
@@ -47,21 +47,30 @@ Linux/macOS：
 ```bash
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8787
 export ANTHROPIC_API_KEY='你的下游 API key'
-export ANTHROPIC_MODEL='gpt-5.6'
+export ANTHROPIC_MODEL='gpt-5.6-sol'
 ```
 
 ## 测试
 
 ```bash
 curl http://127.0.0.1:8787/health
-curl -sS http://127.0.0.1:8787/v1/messages \
+# 用流式（PackyCode 非流式会返回空内容）
+curl -sS -N http://127.0.0.1:8787/v1/messages \
   -H "x-api-key: 你的下游 key" \
   -H "anthropic-version: 2023-06-01" \
   -H "content-type: application/json" \
-  -d '{"model":"gpt-5.6","max_tokens":128,"messages":[{"role":"user","content":"只回复 gateway-ok"}]}'
+  -d '{"model":"gpt-5.6-sol","max_tokens":512,"stream":true,"messages":[{"role":"user","content":"What is 2+2?"}]}'
 ```
 
-WebUI 的测试面板支持非流式文本、流式文本和强制工具调用。生产验收还应使用 Claude Code 实际执行包含 Bash/Read/Edit 的任务，并测试 `tool_result` 多轮和并行工具调用。
+WebUI 的测试面板支持流式文本、工具调用（流式）和非流式文本。生产验收还应使用 Claude Code 实际执行包含 Bash/Read/Edit 的任务，并测试 `tool_result` 多轮和并行工具调用。
+
+## PackyCode 上游已知兼容性
+
+针对 `gpt-5.6` 系列在 PackyCode 上的实测结论（重要）：
+
+- **必须使用流式**。PackyCode 的非流式 `/v1/responses` 会返回 `output: []` 空内容（即使 HTTP 200、`output_tokens` 非零），LiteLLM 忠实转成 Anthropic 的 `content: []`。测试面板的「非流式文本」因此会标红并提示——这是上游行为，不是网关缺陷。Claude Code 实际调用走流式，不受影响。
+- **不要强制 `tool_choice`**。PackyCode 只接受字符串 `tool_choice` 或 `{"type":"function",...}`；LiteLLM 会把 Anthropic 的 `{"type":"auto"}`/指定工具转成上游不认的对象，导致 400/500。省略 `tool_choice`（让模型自主决定，Claude Code 的默认行为）时，工具调用端到端正常。
+- 流式下文本、工具调用（`tool_use` + `input_json_delta`）、完整 SSE 生命周期（`message_start`→`content_block_*`→`message_stop`）均验证可用。
 
 ## 生产部署
 
