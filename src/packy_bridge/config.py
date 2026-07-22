@@ -65,6 +65,24 @@ class ModelRoute(BaseModel):
     alias: str = Field(min_length=1, max_length=128)
     upstream_model: str = Field(min_length=1, max_length=256)
     enabled: bool = True
+    # Cap OpenAI-style reasoning.effort after Claude thinking→reasoning mapping.
+    # Useful when an upstream rejects values like "max" (e.g. some Grok builds).
+    # Allowed: minimal, low, medium, high, xhigh, max. None = no cap.
+    max_reasoning_effort: str | None = None
+
+    @field_validator("max_reasoning_effort")
+    @classmethod
+    def valid_max_reasoning_effort(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        allowed = {"minimal", "low", "medium", "high", "xhigh", "max"}
+        if normalized not in allowed:
+            raise ValueError(
+                "models.max_reasoning_effort must be one of: "
+                + ", ".join(sorted(allowed))
+            )
+        return normalized
 
 
 class LiteLLMConfig(BaseModel):

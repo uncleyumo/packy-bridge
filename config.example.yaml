@@ -25,6 +25,15 @@ models:
   - alias: gpt-5.6
     upstream_model: gpt-5.6
     enabled: true
+    # Optional: cap Responses reasoning.effort after Claude thinking mapping.
+    # Leave unset for auto heuristics (grok* → high; others uncapped).
+    # max_reasoning_effort: high
+
+  # Example Grok route — auto-caps effort at high (Packy rejects grok max).
+  # - alias: grok-4.5
+  #   upstream_model: grok-4.5
+  #   enabled: true
+  #   max_reasoning_effort: high
 
 litellm:
   host: 127.0.0.1

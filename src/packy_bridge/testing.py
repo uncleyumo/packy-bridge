@@ -15,15 +15,18 @@ class TestRunner:
         config = self.app.state.config
         kind = payload.get("kind", "text")
         model = payload.get("model") or config.upstream.default_model
+        # Thinking needs headroom for reasoning tokens + final text.
+        default_max = 2048 if kind == "thinking" else 512
+        max_tokens = min(int(payload.get("max_tokens", default_max)), 8192)
         body: dict[str, Any] = {
             "model": model,
-            "max_tokens": min(int(payload.get("max_tokens", 512)), 4096),
+            "max_tokens": max_tokens,
             "messages": [{"role": "user", "content": payload.get("prompt", "Reply with gateway-ok")}],
         }
-        if kind in ("stream", "tool"):
+        if kind in ("stream", "tool", "thinking"):
             # PackyCode's non-streaming /v1/responses returns empty output, so
-            # both the stream test and the tool test run over SSE, which mirrors
-            # how Claude Code actually calls the gateway.
+            # stream/tool/thinking tests run over SSE, which mirrors how Claude
+            # Code actually calls the gateway.
             body["stream"] = True
         if kind == "tool":
             body["messages"] = [{
@@ -41,6 +44,16 @@ class TestRunner:
             # translates Anthropic's {"type":"auto"} into an object {"type":"auto"}
             # which the upstream rejects. Leaving it unset lets the model decide,
             # which is what Claude Code sends by default and works end to end.
+        if kind == "thinking":
+            body["messages"] = [{
+                "role": "user",
+                "content": payload.get("prompt")
+                or "Plan briefly, then compute 17*19. Put the final number on its own line.",
+            }]
+            # Match Claude Code adaptive thinking + high effort. Gateway caps
+            # effort per model (e.g. grok max→high) before LiteLLM mapping.
+            body["thinking"] = {"type": "adaptive"}
+            body["output_config"] = {"effort": payload.get("effort") or "high"}
 
         url = f"http://{config.server.host}:{config.server.port}/v1/messages"
         headers = {
@@ -51,7 +64,7 @@ class TestRunner:
         started = time.perf_counter()
         try:
             if body.get("stream"):
-                return await self._run_stream(url, headers, body, started)
+                return await self._run_stream(url, headers, body, started, kind=kind)
             return await self._run_json(url, headers, body, started)
         except Exception as exc:
             return {"ok": False, "error": str(exc),
@@ -90,11 +103,19 @@ class TestRunner:
             )
         return result
 
-    async def _run_stream(self, url: str, headers: dict[str, str], body: dict[str, Any],
-                          started: float) -> dict[str, Any]:
+    async def _run_stream(
+        self,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        started: float,
+        kind: str = "stream",
+    ) -> dict[str, Any]:
         config = self.app.state.config
         text = ""
+        thinking = ""
         tool_uses = 0
+        thinking_blocks = 0
         events: list[str] = []
         status_code = 0
         async with httpx.AsyncClient(timeout=config.server.request_timeout_seconds) as client:
@@ -112,25 +133,47 @@ class TestRunner:
                             evt = json.loads(raw)
                         except json.JSONDecodeError:
                             continue
-                        if evt.get("type") == "content_block_delta":
+                        evt_type = evt.get("type")
+                        if evt_type:
+                            events.append(evt_type)
+                        if evt_type == "content_block_delta":
                             delta = evt.get("delta", {})
                             if delta.get("type") == "text_delta":
                                 text += delta.get("text", "")
-                        elif evt.get("type") == "content_block_start":
-                            if evt.get("content_block", {}).get("type") == "tool_use":
+                            elif delta.get("type") == "thinking_delta":
+                                thinking += delta.get("thinking", "")
+                        elif evt_type == "content_block_start":
+                            block = evt.get("content_block", {}) or {}
+                            if block.get("type") == "tool_use":
                                 tool_uses += 1
+                            elif block.get("type") == "thinking":
+                                thinking_blocks += 1
         elapsed = round((time.perf_counter() - started) * 1000, 1)
-        ok = status_code == 200 and bool(text or tool_uses)
+        if kind == "thinking":
+            # Success = HTTP OK + final text. Visible thinking is best-effort:
+            # some models only emit encrypted reasoning unless summary is on.
+            ok = status_code == 200 and bool(text)
+        else:
+            ok = status_code == 200 and bool(text or tool_uses)
         result: dict[str, Any] = {
             "ok": ok,
             "status_code": status_code,
             "elapsed_ms": elapsed,
             "text": text,
+            "thinking": thinking,
+            "thinking_blocks": thinking_blocks,
+            "thinking_chars": len(thinking),
             "tool_use_blocks": tool_uses,
             "event_count": len(events),
             "events": _unique_counts(events),
         }
-        if not ok:
+        if kind == "thinking" and ok and not (thinking or thinking_blocks):
+            result["warning"] = (
+                "请求成功且有最终文本，但未观察到 thinking/thinking_delta。"
+                "上游可能只返回加密 reasoning；确认 LiteLLM 已启用 "
+                "LITELLM_REASONING_AUTO_SUMMARY，或换 grok 等会吐 summary 的模型。"
+            )
+        elif not ok:
             result["warning"] = "流式响应未产生文本或工具调用；检查上游与模型是否可用。"
         return result
 

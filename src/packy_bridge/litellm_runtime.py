@@ -34,11 +34,31 @@ class LiteLLMRuntime:
         # startup. The remote map is only used for spend tracking and the custom
         # PackyCode models are not in it anyway, so skipping the download avoids
         # slow/failed startups on restricted networks.
+        #
+        # LITELLM_REASONING_AUTO_SUMMARY makes the Anthropic→Responses adapter
+        # attach reasoning.summary="detailed" when Claude Code enables thinking.
+        # Without this, many Packy/OpenAI-style models return only encrypted
+        # reasoning (no visible thinking_delta for Claude Code).
         return {
             **os.environ,
             "LITELLM_MASTER_KEY": self.config.litellm.master_key,
             "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+            "LITELLM_REASONING_AUTO_SUMMARY": "true",
         }
+
+    @staticmethod
+    def _heuristic_max_reasoning_effort(upstream_model: str) -> str | None:
+        """Best-effort effort cap when the route does not set one explicitly.
+
+        PackyAPI's grok-4.5 rejects reasoning.effort=max with
+        "Invalid reasoning effort". GPT-5.6 series accepts max. Custom models
+        are absent from LiteLLM's cost map, so capability-based normalization
+        alone is not enough.
+        """
+        name = upstream_model.strip().lower()
+        if name.startswith("grok"):
+            return "high"
+        return None
 
     def _provider_config(self) -> dict[str, Any]:
         # LiteLLM's OpenAI Responses adapter is selected by the Anthropic unified
@@ -68,7 +88,12 @@ class LiteLLMRuntime:
         return {
             "model_list": model_list,
             "general_settings": {"master_key": self.config.litellm.master_key},
-            "litellm_settings": {"drop_params": True},
+            "litellm_settings": {
+                "drop_params": True,
+                # Opt-in LiteLLM flag (env also set). Keeps summary injection on
+                # even if a future LiteLLM prefers config over env.
+                "reasoning_auto_summary": True,
+            },
         }
 
     def write_generated_config(self) -> None:
