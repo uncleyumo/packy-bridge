@@ -1,14 +1,49 @@
+# Local configuration and secrets
 config.yaml
+config.yaml.bak
+.env
+.env.*
+!.env.example
 .litellm.generated.yaml
 .litellm.generated.yaml.bak
 *.bak
+
+# Local Claude Code and IDE settings
+.claude/settings.local.json
+claudecode.bat
+.idea/
+.vscode/
+
+# Python environments and bytecode
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
+*.egg-info/
+
+# Test, lint, type-check, and coverage caches
 .pytest_cache/
 .ruff_cache/
-logs/
-*.egg-info/
+.mypy_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Build artifacts
 build/
 dist/
-server.log
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
